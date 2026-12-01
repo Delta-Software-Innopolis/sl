@@ -84,14 +84,12 @@ bool SLGenerateCode(const SLProgram* program, const SLSemanticState* semantics,
         if (SLCGDeclareProgram(&ctx, program, semantics)) {
             if (options->output == SL_OUTPUT_EXECUTABLE && !options->entry &&
                 !LLVMGetNamedFunction(ctx.module, "main")) {
-
                 SLSymbol* main_symbol = SLSymbolTableFind(
                     &semantics->global_scope->symbols, (SLSlice){"main", 4});
 
-                SLCGFail(
-                    &ctx, main_symbol ? main_symbol->span : (SLSpan){0},
-                    "executable requires routine main() with no parameters "
-                    "and a void or integer result");
+                SLCGFail(&ctx, main_symbol ? main_symbol->span : (SLSpan){0},
+                         "executable requires routine main or an entry routine "
+                         "selected with --call");
             } else if (LLVMVerifyModule(ctx.module, LLVMReturnStatusAction,
                                         &message)) {
                 SLCGFail(&ctx, (SLSpan){0}, message);

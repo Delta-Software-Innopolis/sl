@@ -1,4 +1,4 @@
-routine main(n : integer) =
+routine test(n : integer) =
     var prev: integer = 0
     var cur: integer = 1
 

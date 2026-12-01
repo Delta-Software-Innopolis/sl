@@ -303,12 +303,6 @@ static void SLDropItem(SLBody* body, size_t index) {
     body->count--;
 }
 
-/*
- * `if <const> then A else B` -> the items of the taken branch, spliced into
- * the parent body in place of the `if`. Only called when the taken branch
- * declares nothing: its items would otherwise move into the parent scope and
- * could start shadowing (or clashing with) outer names.
- */
 static bool SLSpliceIf(SLBody* parent, size_t index, bool take_then) {
     SLStmt* stmt = parent->items[index].value.stmt;
     SLBody* taken = take_then ? &stmt->value.if_stmt.then_body

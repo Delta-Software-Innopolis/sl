@@ -4,7 +4,11 @@
 #include "codegen/codegen.h"
 #include "sl.h"
 
-static const char usage[] = "usage: sl [--emit-llvm | -c | --dump-ast | --call <routine> | --arg <arg>] input.sl [-o output]\n";
+static const char usage[] =
+    "usage: sl [--emit-llvm | -c | --dump-ast | --call <routine>] input.sl "
+    "[-o output]\n"
+    "       --call selects the entry routine; its arguments are passed on "
+    "the compiled program's command line\n";
 
 static char* SLDefaultOutput(const char* input, SLCodegenOutput mode) {
     if (mode == SL_OUTPUT_EXECUTABLE) return strdup("a.out");
@@ -29,7 +33,6 @@ static char* SLDefaultOutput(const char* input, SLCodegenOutput mode) {
 
 int main(int argc, char** argv) {
     SLCodegenOptions options = {.output = SL_OUTPUT_EXECUTABLE};
-    options.args = calloc((size_t)argc, sizeof(char*));
 
     char* input = NULL;
     bool dump_ast = false, mode_selected = false, positional = false;
@@ -50,9 +53,6 @@ int main(int argc, char** argv) {
         } else if (!strcmp(arg, "--call")) {
             if (options.entry || ++i == argc || !*argv[i]) goto invalid;
             options.entry = argv[i];
-        } else if (!strcmp(arg, "--arg")) {
-            if (++i == argc) goto invalid;
-            options.args[options.arg_count++] = argv[i];
         } else if (!strcmp(arg, "--help")) {
             fputs(usage, stdout);
 
@@ -117,7 +117,6 @@ int main(int argc, char** argv) {
         SLProgramDebugPrint(program);
     } else {
         if (!options.output_path) {
-
             default_path = SLDefaultOutput(input, options.output);
 
             if (!default_path) {
@@ -133,7 +132,6 @@ int main(int argc, char** argv) {
         if (!fstat(fileno(state->input), &source) &&
             !stat(options.output_path, &dest) && source.st_dev == dest.st_dev &&
             source.st_ino == dest.st_ino) {
-
             fputs("sl: input and output refer to the same file\n", stderr);
 
             goto cleanup;

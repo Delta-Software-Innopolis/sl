@@ -1,6 +1,6 @@
 #include <limits.h>
-#include <errno.h>
 #include <stdlib.h>
+
 #include "codegen_internal.h"
 
 bool SLCGByReference(const SLSemType* type) {
@@ -114,7 +114,8 @@ static bool SLFieldDefaults(SLCodegenContext* ctx, const SLSemType* type,
         LLVMAddIncoming(index, &next, &latch, 1);
 
         LLVMValueRef length = LLVMConstInt(i64, type->as.array.length, false);
-        LLVMValueRef done = LLVMBuildICmp(ctx->builder, LLVMIntEQ, next, length, "done");
+        LLVMValueRef done =
+            LLVMBuildICmp(ctx->builder, LLVMIntEQ, next, length, "done");
 
         LLVMBuildCondBr(ctx->builder, done, end, body);
         LLVMPositionBuilderAtEnd(ctx->builder, end);
@@ -124,10 +125,12 @@ static bool SLFieldDefaults(SLCodegenContext* ctx, const SLSemType* type,
             const SLSemField* field = &type->as.record.fields[i];
             if (!field->init && !SLHasDefaults(field->type)) continue;
 
-            LLVMValueRef addr = LLVMBuildStructGEP2(ctx->builder, lowered, address, (unsigned)i, "field");
+            LLVMValueRef addr = LLVMBuildStructGEP2(
+                ctx->builder, lowered, address, (unsigned)i, "field");
 
             if (field->init) {
-                LLVMValueRef v = SLCGConvertedExpr(ctx, field->init, field->type);
+                LLVMValueRef v =
+                    SLCGConvertedExpr(ctx, field->init, field->type);
 
                 if (!v) return false;
 
@@ -237,85 +240,188 @@ static void SLRegisterInitializer(SLCodegenContext* ctx, LLVMValueRef fn) {
     LLVMSetInitializer(ctors, entries);
 }
 
-static void SLMainWrapper(SLCodegenContext* ctx, LLVMValueRef fn,
-                          const SLRoutineSignature* sig) {
-    if (sig->parameter_count || (sig->return_type->kind != SL_SEM_VOID &&
-                                 sig->return_type->kind != SL_SEM_INTEGER))
-        return;
-    LLVMTypeRef i32 = LLVMInt32TypeInContext(ctx->llvm);
-    LLVMTypeRef type = LLVMFunctionType(i32, NULL, 0, false);
+static LLVMValueRef SLRuntimeFunction(SLCodegenContext* ctx, const char* name,
+                                      LLVMTypeRef result, LLVMTypeRef* params,
+                                      unsigned param_count) {
+    LLVMTypeRef type = LLVMFunctionType(result, params, param_count, false);
+    LLVMValueRef fn = LLVMGetNamedFunction(ctx->module, name);
 
-    SLBeginFunction(ctx, LLVMAddFunction(ctx->module, "main", type));
-    LLVMValueRef result = LLVMBuildCall2(
-        ctx->builder, LLVMGlobalGetValueType(fn), fn, NULL, 0, "");
+    if (fn) return LLVMGlobalGetValueType(fn) == type ? fn : NULL;
 
-    LLVMValueRef status =
-        sig->return_type->kind == SL_SEM_VOID
-            ? LLVMConstNull(i32)
-            : LLVMBuildTrunc(ctx->builder, result, i32, "status");
-
-    LLVMBuildRet(ctx->builder, status);
+    return LLVMAddFunction(ctx->module, name, type);
 }
 
-static bool SLEntryWrapper(SLCodegenContext* ctx, const SLSymbol* symbol) {
-    const SLCodegenOptions* opt = ctx->options;
+static char* SLParamName(const SLDecl* decl, size_t index) {
+    if (!decl || decl->kind != SL_DECL_ROUTINE ||
+        index >= decl->value.routine.params.count)
+        return NULL;
+
+    SLSlice name = decl->value.routine.params.items[index].symbol->name;
+    char* copy = malloc(name.length + 1);
+
+    if (copy) {
+        memcpy(copy, name.start, name.length);
+        copy[name.length] = '\0';
+    }
+    return copy;
+}
+
+static bool SLEntryWrapper(SLCodegenContext* ctx, const SLSymbol* symbol,
+                           const SLDecl* decl) {
     const SLRoutineSignature* sig = symbol->signature;
     size_t n = sig->parameter_count;
-    char msg[160];
 
-    if (n != opt->arg_count) {
-        snprintf(msg, sizeof msg, "routine expects %zu argument(s), got %zu", n, opt->arg_count);
-        return SLCGFail(ctx, symbol->span, msg);
+    if (n > INT_MAX) return SLCGFail(ctx, symbol->span, "too many parameters");
+
+    for (size_t i = 0; i < n; ++i) {
+        SLSemTypeKind kind = sig->parameter_types[i]->kind;
+
+        if (kind != SL_SEM_INTEGER && kind != SL_SEM_REAL &&
+            kind != SL_SEM_BOOLEAN)
+            return SLCGFail(ctx, symbol->span,
+                            "only integer, real and boolean parameters can be "
+                            "passed from the command line");
     }
+
     LLVMValueRef fn = SLCGLookup(ctx, symbol, symbol->span);
     if (!fn) return false;
 
-    LLVMValueRef* args = n ? calloc(n, sizeof *args) : NULL;
+    LLVMTypeRef i1 = LLVMInt1TypeInContext(ctx->llvm);
+    LLVMTypeRef i32 = LLVMInt32TypeInContext(ctx->llvm);
+    LLVMTypeRef i64 = LLVMInt64TypeInContext(ctx->llvm);
+    LLVMTypeRef f64 = LLVMDoubleTypeInContext(ctx->llvm);
+    LLVMTypeRef ptr = LLVMPointerTypeInContext(ctx->llvm, 0);
+    LLVMTypeRef main_params[] = {i32, ptr};
+    LLVMTypeRef main_type = LLVMFunctionType(i32, main_params, 2, false);
+    LLVMValueRef main_fn = LLVMAddFunction(ctx->module, "main", main_type);
+
+    SLBeginFunction(ctx, main_fn);
+
+    LLVMValueRef argc = LLVMGetParam(main_fn, 0);
+    LLVMValueRef argv = LLVMGetParam(main_fn, 1);
+
+    LLVMTypeRef count_params[] = {i32, i32};
+    LLVMValueRef count =
+        SLRuntimeFunction(ctx, "sl_rt_arg_count",
+                          LLVMVoidTypeInContext(ctx->llvm), count_params, 2);
+
+    if (!count)
+        return SLCGFail(ctx, symbol->span,
+                        "runtime helper sl_rt_arg_count is redefined");
+
+    LLVMValueRef count_args[] = {argc, LLVMConstInt(i32, n, false)};
+
+    LLVMBuildCall2(ctx->builder, LLVMGlobalGetValueType(count), count,
+                   count_args, 2, "");
+
+    LLVMValueRef* args = n ? calloc(n, sizeof(*args)) : NULL;
+
     if (n && !args) return SLCGFail(ctx, symbol->span, "out of memory");
 
-    LLVMTypeRef i64 = LLVMInt64TypeInContext(ctx->llvm);
+    LLVMTypeRef parse_params[] = {ptr, ptr, i32};
+
     for (size_t i = 0; i < n; ++i) {
-        const char* s = opt->args[i];
-        char* end;
+        LLVMTypeRef value_type;
+        const char* parse_name;
+
         switch (sig->parameter_types[i]->kind) {
-            case SL_SEM_INTEGER: {
-                errno = 0;
-                long long v = strtoll(s, &end, 10);
-                if (errno || end == s || *end) goto bad;
-                args[i] = LLVMConstInt(i64, (unsigned long long)v, true);
+            case SL_SEM_INTEGER:
+                value_type = i64;
+                parse_name = "sl_rt_arg_integer";
                 break;
-            }
-            case SL_SEM_REAL: {
-                double d = strtod(s, &end);
-                if (end == s || *end) goto bad;
-                args[i] = LLVMConstReal(LLVMDoubleTypeInContext(ctx->llvm), d);
-                break;
-            }
-            case SL_SEM_BOOLEAN:
-                if (strcmp(s, "true") && strcmp(s, "false")) goto bad;
-                args[i] = LLVMConstInt(LLVMInt1TypeInContext(ctx->llvm), !strcmp(s, "true"), false);
+            case SL_SEM_REAL:
+                value_type = f64;
+                parse_name = "sl_rt_arg_real";
                 break;
             default:
-                free(args);
-                return SLCGFail(ctx, symbol->span, "only integer, real and boolean arguments can be passed from the command line");
+                value_type = i1;
+                parse_name = "sl_rt_arg_boolean";
+                break;
         }
-        continue;
-    bad:
-        free(args);
-        snprintf(msg, sizeof msg, "invalid value '%s' for argument %zu", s, i + 1);
-        return SLCGFail(ctx, symbol->span, msg);
+
+        LLVMValueRef index = LLVMConstInt(i32, i + 1, false);
+        LLVMValueRef slot =
+            LLVMBuildGEP2(ctx->builder, ptr, argv, &index, 1, "arg.slot");
+        LLVMValueRef text = LLVMBuildLoad2(ctx->builder, ptr, slot, "arg.text");
+
+        char* name = SLParamName(decl, i);
+        LLVMValueRef name_ptr = LLVMBuildGlobalStringPtr(
+            ctx->builder, name ? name : "", "arg.name");
+        free(name);
+
+        LLVMValueRef parse =
+            SLRuntimeFunction(ctx, parse_name, value_type, parse_params, 3);
+
+        if (!parse) {
+            free(args);
+            return SLCGFail(ctx, symbol->span,
+                            "a runtime argument helper is redefined");
+        }
+
+        LLVMValueRef parse_args[] = {text, name_ptr,
+                                     LLVMConstInt(i32, i + 1, false)};
+
+        args[i] = LLVMBuildCall2(ctx->builder, LLVMGlobalGetValueType(parse),
+                                 parse, parse_args, 3, "arg.value");
     }
 
-    LLVMTypeRef i32 = LLVMInt32TypeInContext(ctx->llvm);
-    SLBeginFunction(ctx, LLVMAddFunction(ctx->module, "main", LLVMFunctionType(i32, NULL, 0, false)));
-    LLVMValueRef result = LLVMBuildCall2(ctx->builder, LLVMGlobalGetValueType(fn), fn, args, (unsigned)n, "");
+    LLVMValueRef result = LLVMBuildCall2(
+        ctx->builder, LLVMGlobalGetValueType(fn), fn, args, (unsigned)n, "");
+
     free(args);
 
-    LLVMValueRef status = sig->return_type->kind == SL_SEM_INTEGER
-                              ? LLVMBuildTrunc(ctx->builder, result, i32, "status")
-                              : LLVMConstNull(i32);
+    LLVMValueRef status =
+        sig->return_type->kind == SL_SEM_INTEGER
+            ? LLVMBuildTrunc(ctx->builder, result, i32, "status")
+            : LLVMConstNull(i32);
+
     LLVMBuildRet(ctx->builder, status);
     return true;
+}
+
+static const SLDecl* SLFindRoutineDecl(const SLProgram* program,
+                                       const SLSymbol* symbol) {
+    for (size_t i = 0; i < program->decls.count; ++i) {
+        const SLDecl* decl = program->decls.items[i];
+
+        if (decl->kind == SL_DECL_ROUTINE && decl->symbol == symbol)
+            return decl;
+    }
+    return NULL;
+}
+
+static bool SLEntryRoutine(SLCodegenContext* ctx, const SLProgram* program,
+                           const SLSemanticState* semantics) {
+    const SLSymbolTable* globals = &semantics->global_scope->symbols;
+    bool explicit_entry = ctx->options->entry != NULL;
+    const SLSymbol* symbol;
+
+    if (explicit_entry) {
+        const char* name = ctx->options->entry;
+
+        symbol =
+            SLSymbolTableFind(globals, (SLSlice){(char*)name, strlen(name)});
+
+        if (!symbol || symbol->kind != SL_SYMBOL_ROUTINE)
+            return SLCGFail(ctx, (SLSpan){0}, "entry routine not found");
+    } else {
+        symbol = SLSymbolTableFind(globals, (SLSlice){"main", 4});
+        if (!symbol) return true;
+
+        if (symbol->kind != SL_SYMBOL_ROUTINE)
+            return SLCGFail(ctx, symbol->span, "main must be a routine");
+
+        SLSemTypeKind kind = symbol->signature->return_type->kind;
+
+        if (kind != SL_SEM_VOID && kind != SL_SEM_INTEGER)
+            return SLCGFail(ctx, symbol->span,
+                            "executable requires routine main with a void or "
+                            "integer result");
+    }
+
+    const SLDecl* decl = SLFindRoutineDecl(program, symbol);
+
+    return SLEntryWrapper(ctx, symbol, decl);
 }
 
 bool SLCGDeclareProgram(SLCodegenContext* ctx, const SLProgram* program,
@@ -360,20 +466,7 @@ bool SLCGDeclareProgram(SLCodegenContext* ctx, const SLProgram* program,
             continue;
 
         if (!SLDefineRoutine(ctx, decl)) return false;
-
-        SLSlice name = decl->symbol->name;
-
-        if (name.length == 4 && !memcmp(name.start, "main", 4))
-            SLMainWrapper(ctx, ctx->current_function, decl->symbol->signature);
     }
 
-    if (ctx->options->entry) {
-        const char* e = ctx->options->entry;
-        SLSymbol* sym = SLSymbolTableFind(globals, (SLSlice){e, strlen(e)});
-        if (!sym || sym->kind != SL_SYMBOL_ROUTINE)
-            return SLCGFail(ctx, (SLSpan){0}, "entry routine not found");
-        return SLEntryWrapper(ctx, sym);
-    }
-
-    return true;
+    return SLEntryRoutine(ctx, program, semantics);
 }

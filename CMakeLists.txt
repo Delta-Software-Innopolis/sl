@@ -92,4 +92,10 @@ if(BUILD_TESTING)
         "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/06_factorial.sl"
         "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/test-native"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/native_factorial.cmake")
+
+    add_test(NAME native_command_line_args COMMAND "${CMAKE_COMMAND}"
+        "-DSL=$<TARGET_FILE:sl>"
+        "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/23_command_line_args.sl"
+        "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/test-args"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/native_args.cmake")
 endif()
