@@ -88,7 +88,7 @@ void SLErrorTrace(SLTokenReader* r, const char* file, int line,
 }
 
 void SLErrorPrint(const SLParseError* e, FILE* out, const char* filename,
-                  const char* source, size_t source_len) {
+                  const char* source, size_t source_len, bool traceback) {
     if (!e->has_error) return;
     if (filename == NULL) filename = "<input>";
 
@@ -129,6 +129,8 @@ void SLErrorPrint(const SLParseError* e, FILE* out, const char* filename,
         fprintf(out, "  --> %s:%d:%d\n", filename, e->position.line,
                 e->position.position);
     }
+
+    if (!traceback) return;
 
     fputs("\nParser traceback (most recent call last):\n", out);
     if (e->trace_truncated) fputs("  ...\n", out);

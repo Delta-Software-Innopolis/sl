@@ -290,7 +290,7 @@ void SLErrorExpected(SLTokenReader* r, SLToken* found, const char* expected,
 void SLErrorTrace(SLTokenReader* r, const char* file, int line,
                   const char* func);
 void SLErrorPrint(const SLParseError* e, FILE* out, const char* filename,
-                  const char* source, size_t source_len);
+                  const char* source, size_t source_len, bool traceback);
 
 #define SL_RAISE(r, at, ...) \
     SLErrorRaise((r), (at), __FILE__, __LINE__, __func__, __VA_ARGS__)

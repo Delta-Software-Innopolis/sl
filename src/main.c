@@ -6,10 +6,12 @@
 
 static const char usage[] =
     "usage: sl [--emit-llvm | -c | --dump-tokens | --dump-ast | "
-    "--dump-semantic-ast | --call <routine>] input.sl [-o output]\n"
+    "--dump-semantic-ast | --call <routine>] [--parser-trace] input.sl "
+    "[-o output]\n"
     "       --dump-tokens        print tokens produced by the lexer\n"
     "       --dump-ast           print the AST after parsing\n"
     "       --dump-semantic-ast  print the AST after semantic analysis\n"
+    "       --parser-trace       print parser traceback on syntax errors\n"
     "       --call selects the entry routine; its arguments are passed on "
     "the compiled program's command line\n";
 
@@ -39,7 +41,7 @@ int main(int argc, char** argv) {
 
     char* input = NULL;
     bool dump_tokens = false, dump_ast = false, dump_semantic_ast = false;
-    bool mode_selected = false, positional = false;
+    bool parser_trace = false, mode_selected = false, positional = false;
 
     for (int i = 1; i < argc; ++i) {
         char* arg = argv[i];
@@ -63,6 +65,8 @@ int main(int argc, char** argv) {
             dump_ast = true;
         } else if (!strcmp(arg, "--dump-semantic-ast")) {
             dump_semantic_ast = true;
+        } else if (!strcmp(arg, "--parser-trace")) {
+            parser_trace = true;
         } else if (!strcmp(arg, "--help")) {
             fputs(usage, stdout);
 
@@ -118,7 +122,7 @@ int main(int argc, char** argv) {
 
         if (program == NULL) {
             SLErrorPrint(&reader->error, stderr, state->filename, state->text,
-                         (size_t)state->text_size);
+                         (size_t)state->text_size, parser_trace);
             goto cleanup;
         }
 
