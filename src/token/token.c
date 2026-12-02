@@ -1,5 +1,134 @@
 #include "token.h"
 
+const char* SLTokenTypeName(SLTokenType type) {
+    switch (type) {
+        case SL_TOK_COLON:
+            return "COLON";
+        case SL_TOK_SEMICOLON:
+            return "SEMICOLON";
+        case SL_TOK_ASSIGN:
+            return "ASSIGN";
+        case SL_TOK_DOT:
+            return "DOT";
+        case SL_TOK_COMMA:
+            return "COMMA";
+        case SL_TOK_LPAR:
+            return "LPAR";
+        case SL_TOK_RPAR:
+            return "RPAR";
+        case SL_TOK_LBRACKET:
+            return "LBRACKET";
+        case SL_TOK_RBRACKET:
+            return "RBRACKET";
+        case SL_TOK_NEWLINE:
+            return "NEWLINE";
+        case SL_TOK_VAR:
+            return "VAR";
+        case SL_TOK_IDENTIFIER:
+            return "IDENTIFIER";
+        case SL_TOK_INTEGER:
+            return "INTEGER";
+        case SL_TOK_BOOLEAN:
+            return "BOOLEAN";
+        case SL_TOK_REAL:
+            return "REAL";
+        case SL_TOK_ARRAY:
+            return "ARRAY";
+        case SL_TOK_RECORD:
+            return "RECORD";
+        case SL_TOK_TYPE:
+            return "TYPE";
+        case SL_TOK_FOR:
+            return "FOR";
+        case SL_TOK_IF:
+            return "IF";
+        case SL_TOK_ELSE:
+            return "ELSE";
+        case SL_TOK_WHILE:
+            return "WHILE";
+        case SL_TOK_ROUTINE:
+            return "ROUTINE";
+        case SL_TOK_LOOP:
+            return "LOOP";
+        case SL_TOK_RETURN:
+            return "RETURN";
+        case SL_TOK_END:
+            return "END";
+        case SL_TOK_THEN:
+            return "THEN";
+        case SL_TOK_INLINE_FUNC:
+            return "INLINE_FUNC";
+        case SL_TOK_REVERSE:
+            return "REVERSE";
+        case SL_TOK_RANGE:
+            return "RANGE";
+        case SL_TOK_IN:
+            return "IN";
+        case SL_TOK_EQUAL:
+            return "EQUAL";
+        case SL_TOK_NOT_EQ:
+            return "NOT_EQ";
+        case SL_TOK_LESS:
+            return "LESS";
+        case SL_TOK_LESS_EQ:
+            return "LESS_EQ";
+        case SL_TOK_GREATER:
+            return "GREATER";
+        case SL_TOK_GREATER_EQ:
+            return "GREATER_EQ";
+        case SL_TOK_NOT:
+            return "NOT";
+        case SL_TOK_OR:
+            return "OR";
+        case SL_TOK_AND:
+            return "AND";
+        case SL_TOK_XOR:
+            return "XOR";
+        case SL_TOK_PLUS:
+            return "PLUS";
+        case SL_TOK_MINUS:
+            return "MINUS";
+        case SL_TOK_MULTIPLY:
+            return "MULTIPLY";
+        case SL_TOK_DIVIDE:
+            return "DIVIDE";
+        case SL_TOK_MODULO:
+            return "MODULO";
+        case SL_TOK_TRUE:
+            return "TRUE";
+        case SL_TOK_FALSE:
+            return "FALSE";
+        case SL_TOK_INTEGER_LIT:
+            return "INTEGER_LIT";
+        case SL_TOK_REAL_LIT:
+            return "REAL_LIT";
+    }
+    return "UNKNOWN";
+}
+
+void SLTokenArrayDebugPrint(const SLTokenArray* tokens, FILE* out) {
+    if (tokens == NULL) return;
+
+    if (out == NULL) out = stdout;
+
+    for (size_t i = 0; i < tokens->count; ++i) {
+        const SLToken* token = &tokens->items[i];
+
+        fprintf(out, "%zu: Token Type: %s", i, SLTokenTypeName(token->type));
+
+        if (token->value.start != NULL && token->value.length > 0) {
+            if (token->type == SL_TOK_NEWLINE)
+                fputs(", value: \\n", out);
+            else
+                fprintf(out, ", value: %.*s", (int)token->value.length,
+                        token->value.start);
+        }
+
+        fprintf(out, ", line: %d, position: %d\n", token->position.line,
+                token->position.position);
+    }
+}
+
 void SLTokenDebugPrint(const char* token_type, char value[128], int line,
                        int position) {
     printf("Token Type: %s, value: %s, line: %d, position: %d\n", token_type,

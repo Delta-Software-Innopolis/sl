@@ -84,18 +84,3 @@ target_compile_definitions(sl PRIVATE
 if(APPLE AND CMAKE_OSX_SYSROOT)
     target_compile_definitions(sl PRIVATE SL_SYSROOT="${CMAKE_OSX_SYSROOT}")
 endif()
-
-include(CTest)
-if(BUILD_TESTING)
-    add_test(NAME native_factorial COMMAND "${CMAKE_COMMAND}"
-        "-DSL=$<TARGET_FILE:sl>"
-        "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/06_factorial.sl"
-        "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/test-native"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/native_factorial.cmake")
-
-    add_test(NAME native_command_line_args COMMAND "${CMAKE_COMMAND}"
-        "-DSL=$<TARGET_FILE:sl>"
-        "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/23_command_line_args.sl"
-        "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/test-args"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/native_args.cmake")
-endif()

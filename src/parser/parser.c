@@ -1,5 +1,7 @@
 #include "parser.h"
 
+#include "../semantics/semantics.h"
+
 static const char* prefix = "";
 static const char* branch = "";
 
@@ -1665,6 +1667,10 @@ void SLExprDebugPrint(SLExpr* expr) {
     if (value.start != NULL && value.length > 0) {
         putchar(' ');
         fwrite(value.start, 1, value.length, stdout);
+    }
+    if (expr->sem_type != NULL) {
+        fputs(" : ", stdout);
+        SLSemTypeDebugPrint(stdout, expr->sem_type);
     }
     putchar('\n');
 

@@ -8,6 +8,55 @@ static bool SLDeclareBuiltins(SLSemanticState* state);
 static SLSemType* SLTypeOfVarDecl(SLSemanticState* state, const SLDecl* decl,
                                   SLSemType* annotated);
 
+static void SLSemTypeFprint(FILE* out, const SLSemType* type, int depth) {
+    if (type == NULL) {
+        fputs("<null>", out);
+        return;
+    }
+
+    switch (type->kind) {
+        case SL_SEM_INTEGER:
+            fputs("integer", out);
+            return;
+        case SL_SEM_REAL:
+            fputs("real", out);
+            return;
+        case SL_SEM_BOOLEAN:
+            fputs("boolean", out);
+            return;
+        case SL_SEM_VOID:
+            fputs("void", out);
+            return;
+        case SL_SEM_ARRAY:
+            fprintf(out, "array[%lld] ", type->as.array.length);
+
+            if (depth >= 8)
+                fputs("...", out);
+            else
+                SLSemTypeFprint(out, type->as.array.element, depth + 1);
+            return;
+        case SL_SEM_RECORD:
+            fputs("record", out);
+
+            if (type->as.record.name.start != NULL &&
+                type->as.record.name.length > 0) {
+                putc(' ', out);
+                fwrite(type->as.record.name.start, 1,
+                       type->as.record.name.length, out);
+            }
+            return;
+        case SL_SEM_KIND_COUNT:
+            fputs("unknown", out);
+            return;
+    }
+
+    fputs("unknown", out);
+}
+
+void SLSemTypeDebugPrint(FILE* out, const SLSemType* type) {
+    SLSemTypeFprint(out != NULL ? out : stdout, type, 0);
+}
+
 bool SLAnalyzeProgram(SLSemanticState* state, const SLProgram* program) {
     return SLAnalyzeGlobal(state, program) && SLAnalyzeGlobalTypes(state) &&
            SLAnalyzeGlobalInits(state) && SLAnalyzeRoutines(state);

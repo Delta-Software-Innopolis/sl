@@ -71,6 +71,8 @@ void SLFreeSemanticState(SLSemanticState* state);
 bool SLSemanticFail(SLSemanticState* state, SLSpan span, const char* fmt, ...);
 void SLSemanticWarn(SLSemanticState* state, SLSpan span, const char* fmt, ...);
 
+void SLSemTypeDebugPrint(FILE* out, const SLSemType* type);
+
 SLToken* SLNewOwnedToken(SLSemanticState* state, SLTokenType type,
                          SLTokenPosition position, const char* text,
                          size_t length);

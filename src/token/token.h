@@ -100,6 +100,8 @@ bool SLTokenArrayPush(SLTokenArray* array, SLToken token);
 bool SLTokenEquals(const char* start, int length, const char* expected);
 bool SLAppendKeywordOrID(SLTokenArray* array, char buffer[100], int length,
                          int position, int line, char* start);
+const char* SLTokenTypeName(SLTokenType type);
+void SLTokenArrayDebugPrint(const SLTokenArray* tokens, FILE* out);
 void SLTokenDebugPrint(const char* token_type, char value[128], int line,
                        int position);
 void SLTokenDebugPrintSlice(const char* token_type, char* start, int length,

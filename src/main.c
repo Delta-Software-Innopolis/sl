@@ -5,8 +5,11 @@
 #include "sl.h"
 
 static const char usage[] =
-    "usage: sl [--emit-llvm | -c | --dump-ast | --call <routine>] input.sl "
-    "[-o output]\n"
+    "usage: sl [--emit-llvm | -c | --dump-tokens | --dump-ast | "
+    "--dump-semantic-ast | --call <routine>] input.sl [-o output]\n"
+    "       --dump-tokens        print tokens produced by the lexer\n"
+    "       --dump-ast           print the AST after parsing\n"
+    "       --dump-semantic-ast  print the AST after semantic analysis\n"
     "       --call selects the entry routine; its arguments are passed on "
     "the compiled program's command line\n";
 
@@ -35,7 +38,8 @@ int main(int argc, char** argv) {
     SLCodegenOptions options = {.output = SL_OUTPUT_EXECUTABLE};
 
     char* input = NULL;
-    bool dump_ast = false, mode_selected = false, positional = false;
+    bool dump_tokens = false, dump_ast = false, dump_semantic_ast = false;
+    bool mode_selected = false, positional = false;
 
     for (int i = 1; i < argc; ++i) {
         char* arg = argv[i];
@@ -53,6 +57,12 @@ int main(int argc, char** argv) {
         } else if (!strcmp(arg, "--call")) {
             if (options.entry || ++i == argc || !*argv[i]) goto invalid;
             options.entry = argv[i];
+        } else if (!strcmp(arg, "--dump-tokens")) {
+            dump_tokens = true;
+        } else if (!strcmp(arg, "--dump-ast")) {
+            dump_ast = true;
+        } else if (!strcmp(arg, "--dump-semantic-ast")) {
+            dump_semantic_ast = true;
         } else if (!strcmp(arg, "--help")) {
             fputs(usage, stdout);
 
@@ -62,9 +72,7 @@ int main(int argc, char** argv) {
 
             mode_selected = true;
 
-            if (!strcmp(arg, "--dump-ast"))
-                dump_ast = true;
-            else if (!strcmp(arg, "--emit-llvm"))
+            if (!strcmp(arg, "--emit-llvm"))
                 options.output = SL_OUTPUT_LLVM_IR;
             else if (!strcmp(arg, "-c"))
                 options.output = SL_OUTPUT_OBJECT;
@@ -73,7 +81,10 @@ int main(int argc, char** argv) {
         }
     }
 
-    if (!input || (dump_ast && options.output_path)) goto invalid;
+    bool dumping = dump_tokens || dump_ast || dump_semantic_ast;
+
+    if (!input || (dumping && (mode_selected || options.output_path)))
+        goto invalid;
 
     SLCompilerState* state = SLInitCompilerState(input);
     if (!state) return 1;
@@ -94,17 +105,40 @@ int main(int argc, char** argv) {
         goto cleanup;
     }
 
-    reader = SLInitTokenReader(state);
+    if (dump_tokens) SLTokenArrayDebugPrint(&state->tokens, stdout);
 
-    if (reader == NULL) {
+    if (!dumping || dump_ast || dump_semantic_ast) {
+        reader = SLInitTokenReader(state);
+
+        if (reader == NULL) {
+            goto cleanup;
+        }
+
+        program = SLParseProgram(reader);
+
+        if (program == NULL) {
+            SLErrorPrint(&reader->error, stderr, state->filename, state->text,
+                         (size_t)state->text_size);
+            goto cleanup;
+        }
+
+        if (dump_ast) SLProgramDebugPrint(program);
+    }
+
+    if (dumping && !dump_semantic_ast) {
+        exit_code = 0;
         goto cleanup;
     }
 
-    program = SLParseProgram(reader);
+    if (dump_semantic_ast) {
+        if (!SLAnalyzeProgram(&sem_state, program) ||
+            !SLRunChecks(&sem_state, program)) {
+            SLSemanticErrorPrint(&sem_state, stderr);
+            goto cleanup;
+        }
 
-    if (program == NULL) {
-        SLErrorPrint(&reader->error, stderr, state->filename, state->text,
-                     (size_t)state->text_size);
+        SLProgramDebugPrint(program);
+        exit_code = 0;
         goto cleanup;
     }
 
@@ -113,41 +147,38 @@ int main(int argc, char** argv) {
         goto cleanup;
     }
 
-    if (dump_ast) {
-        SLProgramDebugPrint(program);
-    } else {
-        if (!options.output_path) {
-            default_path = SLDefaultOutput(input, options.output);
+    if (!options.output_path) {
+        default_path = SLDefaultOutput(input, options.output);
 
-            if (!default_path) {
-                fputs("sl: out of memory choosing output path\n", stderr);
-                goto cleanup;
-            }
-
-            options.output_path = default_path;
-        }
-
-        struct stat source, dest;
-
-        if (!fstat(fileno(state->input), &source) &&
-            !stat(options.output_path, &dest) && source.st_dev == dest.st_dev &&
-            source.st_ino == dest.st_ino) {
-            fputs("sl: input and output refer to the same file\n", stderr);
-
+        if (!default_path) {
+            fputs("sl: out of memory choosing output path\n", stderr);
             goto cleanup;
         }
 
-        SLCodegenError error;
-
-        if (!SLGenerateCode(program, &sem_state, &options, &error)) {
-            if (error.span.begin.line)
-                fprintf(stderr, "%s:%d:%d: %s\n", input, error.span.begin.line,
-                        error.span.begin.position, error.message);
-            else
-                fprintf(stderr, "sl: %s\n", error.message);
-            goto cleanup;
-        }
+        options.output_path = default_path;
     }
+
+    struct stat source, dest;
+
+    if (!fstat(fileno(state->input), &source) &&
+        !stat(options.output_path, &dest) && source.st_dev == dest.st_dev &&
+        source.st_ino == dest.st_ino) {
+        fputs("sl: input and output refer to the same file\n", stderr);
+
+        goto cleanup;
+    }
+
+    SLCodegenError error;
+
+    if (!SLGenerateCode(program, &sem_state, &options, &error)) {
+        if (error.span.begin.line)
+            fprintf(stderr, "%s:%d:%d: %s\n", input, error.span.begin.line,
+                    error.span.begin.position, error.message);
+        else
+            fprintf(stderr, "sl: %s\n", error.message);
+        goto cleanup;
+    }
+
     exit_code = 0;
 
 cleanup:
