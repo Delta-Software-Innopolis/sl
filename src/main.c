@@ -5,15 +5,12 @@
 #include "sl.h"
 
 static const char usage[] =
-    "usage: sl [--emit-llvm | -c | --dump-tokens | --dump-ast | "
-    "--dump-semantic-ast | --call <routine>] [--parser-trace] input.sl "
-    "[-o output]\n"
-    "       --dump-tokens        print tokens produced by the lexer\n"
-    "       --dump-ast           print the AST after parsing\n"
-    "       --dump-semantic-ast  print the AST after semantic analysis\n"
-    "       --parser-trace       print parser traceback on syntax errors\n"
-    "       --call selects the entry routine; its arguments are passed on "
-    "the compiled program's command line\n";
+    "usage: sl [--emit-llvm | -c | --dump-tokens | --dump-ast | --dump-semantic-ast | --call <routine>] [--parser-trace] input.sl [-o output]\n"
+    "--dump-tokens        print tokens produced by the lexer\n"
+    "--dump-ast           print the AST after parsing\n"
+    "--dump-semantic-ast  print the optimized AST after semantic analysis\n"
+    "--parser-trace       print parser traceback on syntax errors\n"
+    "--call               select the entry routine\n";
 
 static char* SLDefaultOutput(const char* input, SLCodegenOutput mode) {
     if (mode == SL_OUTPUT_EXECUTABLE) return strdup("a.out");
@@ -135,8 +132,7 @@ int main(int argc, char** argv) {
     }
 
     if (dump_semantic_ast) {
-        if (!SLAnalyzeProgram(&sem_state, program) ||
-            !SLRunChecks(&sem_state, program)) {
+        if (!SLAnalyzeAndOptimize(&sem_state, program, &opt_stats)) {
             SLSemanticErrorPrint(&sem_state, stderr);
             goto cleanup;
         }
