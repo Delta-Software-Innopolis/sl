@@ -6,10 +6,13 @@ routine factorial(n: integer): integer =
     end
 end
 
+type NumArray = array [10] integer
+
 routine main() =
-    var n: integer = 5
-    print_integer(factorial(n))
-    print_integer(factorial(0))
-    print_integer(factorial(3))
+    var nums : NumArray
+    for i in 3..6 loop
+        nums[i - 3] := factorial(i)
+    end
+    print_integer(nums[2] / nums[1])
 end
 
